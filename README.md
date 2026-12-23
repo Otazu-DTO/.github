@@ -16,6 +16,33 @@ cambia en todos los proyectos de golpe.
 | `CONTRIBUTING.md` | Modelo de ramas, commits y pull requests. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Checklist por defecto de los PR. |
 | `.github/ISSUE_TEMPLATE/` | Plantillas de issue (bug, funcionalidad, seguridad). |
+| `.github/workflows/backmerge.yml` | Workflow reutilizable de back merge. |
+| `scripts/` | Lógica del back merge y sus pruebas. |
+
+## Back merge automático
+
+Tras un hotfix, prepara la PR que lleva `main` a `develop`. **Nunca fusiona**: eso lo
+hace una persona, con merge commit.
+
+| Situación | Qué hace |
+| --------- | -------- |
+| `develop` ya lo tiene todo | Nada. |
+| Sin conflictos, o solo la versión del `Makefile` y `CHANGELOG.md` | Abre la PR. Se conserva la versión de `develop` y se añade la sección del hotfix. |
+| Cualquier otro conflicto, o `develop` con una versión igual o menor | Falla y explica el motivo en el resumen. |
+
+Para usarlo, un job más en el workflow de despliegue, detrás del que publica la release:
+
+```yaml
+  backmerge:
+    needs: release
+    uses: Otazu-DTO/.github/.github/workflows/backmerge.yml@main
+    secrets:
+      BACKMERGE_APP_CLIENT_ID: ${{ secrets.BACKMERGE_APP_CLIENT_ID }}
+      BACKMERGE_APP_PRIVATE_KEY: ${{ secrets.BACKMERGE_APP_PRIVATE_KEY }}
+```
+
+Necesita una GitHub App instalada en el repo, con escritura en *Contents*, *Pull
+requests* y *Workflows*.
 
 ## Reglas
 

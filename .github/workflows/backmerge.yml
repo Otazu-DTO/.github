@@ -1,0 +1,116 @@
+name: Back merge
+
+# Workflow reutilizable. Tras una release en producción, prepara la PR que lleva
+# el hotfix a la rama de desarrollo. Nunca fusiona: eso lo hace una persona.
+# Cómo se usa: README.md, «Back merge automático».
+on:
+  workflow_call:
+    inputs:
+      origen:
+        description: Rama de producción
+        type: string
+        default: main
+      destino:
+        description: Rama de desarrollo
+        type: string
+        default: develop
+    secrets:
+      BACKMERGE_APP_CLIENT_ID:
+        description: Client ID de la GitHub App
+        required: true
+      BACKMERGE_APP_PRIVATE_KEY:
+        description: Clave privada de la GitHub App
+        required: true
+
+# El GITHUB_TOKEN solo lee. Para publicar se usa el de la App: las PR creadas con
+# el GITHUB_TOKEN no lanzan el CI.
+permissions:
+  contents: read
+
+concurrency:
+  group: backmerge-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  backmerge:
+    name: Preparar la PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ORIGEN: ${{ inputs.origen }}
+      DESTINO: ${{ inputs.destino }}
+    steps:
+      - name: Token de la App
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BACKMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BACKMERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # Un hotfix puede traer cambios en .github/workflows.
+          permission-workflows: write
+
+      - name: Descargar el repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.destino }}
+          fetch-depth: 0
+          path: repo
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Descargar el script
+        uses: actions/checkout@v7
+        with:
+          repository: Otazu-DTO/.github
+          ref: main
+          path: herramientas
+          persist-credentials: false
+
+      - name: Fusionar
+        id: fusion
+        working-directory: repo
+        env:
+          APP: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          git config user.name "${APP}[bot]"
+          git config user.email "${APP}[bot]@users.noreply.github.com"
+          RAMA="chore/backmerge-$(git rev-parse --short=8 "origin/$ORIGEN")"
+          echo "rama=$RAMA" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --heads origin "$RAMA" >/dev/null; then
+            echo "La rama $RAMA ya existe: no se repite." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git switch -c "$RAMA"
+          codigo=0
+          python3 ../herramientas/scripts/backmerge.py "origin/$ORIGEN" > "$RUNNER_TEMP/mensaje.md" || codigo=$?
+          cat "$RUNNER_TEMP/mensaje.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$codigo" in
+            0) echo "publicar=true" >> "$GITHUB_OUTPUT" ;;
+            3) ;;
+            4)
+              echo "::error::El back merge de $ORIGEN a $DESTINO hay que hacerlo a mano. El motivo está en el resumen."
+              exit 1
+              ;;
+            *) exit "$codigo" ;;
+          esac
+
+      - name: Abrir la PR
+        if: steps.fusion.outputs.publicar == 'true'
+        working-directory: repo
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RAMA: ${{ steps.fusion.outputs.rama }}
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:refs/heads/$RAMA"
+          {
+            echo "Lleva a \`$DESTINO\` lo que solo está en \`$ORIGEN\`."
+            echo
+            cat "$RUNNER_TEMP/mensaje.md"
+            echo
+            echo "**Fusionar con merge commit**, no con squash: así los mismos conflictos no vuelven en el siguiente back merge."
+          } > "$RUNNER_TEMP/pr.md"
+          gh pr create --base "$DESTINO" --head "$RAMA" \
+            --title "$(git log -1 --format=%s)" --body-file "$RUNNER_TEMP/pr.md"
