@@ -15,8 +15,9 @@ cambia en todos los proyectos de golpe.
 | `SECURITY.md` | Canal y procedimiento para reportar vulnerabilidades. |
 | `CONTRIBUTING.md` | Modelo de ramas, commits y pull requests. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Checklist por defecto de los PR. |
-| `.github/ISSUE_TEMPLATE/` | Plantillas de issue (bug, funcionalidad, seguridad). |
 | `.github/workflows/backmerge.yml` | Workflow reutilizable de back merge. |
+| `.github/workflows/secret-scan.yml` | Workflow reutilizable de gitleaks. |
+| `.github/workflows/dependency-scan.yml` | Workflow reutilizable de npm audit y OSV-Scanner. |
 | `scripts/` | Lógica del back merge y sus pruebas. |
 
 ## Back merge automático
@@ -43,6 +44,31 @@ Para usarlo, un job más en el workflow de despliegue, detrás del que publica l
 
 Necesita una GitHub App instalada en el repo, con escritura en *Contents*, *Pull
 requests* y *Workflows*.
+
+## Escaneos de seguridad
+
+Cada repo decide cuándo se ejecutan; aquí vive lo que hacen. Se llaman por **tag**, no
+por `@main`, para que un cambio no llegue a todos los repos a la vez. Dependabot propone
+la subida de versión.
+
+```yaml
+jobs:
+  secretos:
+    uses: Otazu-DTO/.github/.github/workflows/secret-scan.yml@v1.0.0
+
+  dependencias:
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    uses: Otazu-DTO/.github/.github/workflows/dependency-scan.yml@v1.0.0
+    with:
+      paquetes: backend frontend # valor por defecto
+```
+
+- `secret-scan` necesita un `.gitleaks.toml` en la raíz del repo, y `dependency-scan`, un `.nvmrc`.
+- El check se llama `<job del repo> / <job de aquí>`, por ejemplo `secretos / gitleaks`.
+  Si cambia cualquiera de los dos nombres, hay que actualizar el ruleset `ci-obligatorio`.
 
 ## Reglas
 

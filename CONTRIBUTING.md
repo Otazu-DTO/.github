@@ -8,14 +8,15 @@ los repositorios de la organización salvo que un proyecto defina lo contrario.
 | Rama | Propósito | Sale de | Despliegue |
 | ---- | --------- | ------- | ---------- |
 | `main` | Producción. Siempre estable. | — | Producción |
-| `develop` | Integración del trabajo en curso. | `main` | Desarrollo / pruebas |
-| `feat/<ticket>-<desc>` | Nueva funcionalidad. | `develop` | — |
+| `staging` | Release candidate en validación. | `develop` | Staging |
+| `develop` | Integración del trabajo en curso. | `main` | — |
+| `feature/<ticket>-<desc>` | Nueva funcionalidad. | `develop` | — |
 | `fix/<ticket>-<desc>` | Corrección no urgente. | `develop` | — |
-| `release/x.y.z` | Release candidate en estabilización. | `develop` | Staging |
-| `hotfix/<ticket>-<desc>` | Corrección urgente en producción. | `main` | Producción |
+| `hotfix/<ticket>-<desc>` | Corrección urgente en producción. | `main` | — |
 
-Nada se sube directamente a `main` ni a `develop`: todo entra por pull request
-revisada.
+Nada se sube directamente a `main`, `staging` ni `develop`: todo entra por pull
+request revisada. Los repositorios sin despliegue por entornos pueden tener solo
+`main`.
 
 ## Commits
 
@@ -46,7 +47,10 @@ Tipos habituales: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `ci`,
   autenticación, criptografía, datos personales o infraestructura.
 - Nadie aprueba su propio código.
 - Pipeline en verde antes del merge.
-- Merge con *squash* e historial lineal; la rama de trabajo se borra al integrar.
+- Ramas de trabajo hacia `develop` (o hacia `main`, si es la única rama): *squash*,
+  y la rama se borra al integrar.
+- Entre ramas largas (`develop` → `staging` → `main`), hotfixes a `main` y vuelta
+  de `main` a `develop`: **merge commit**, nunca *squash*.
 
 ## Seguridad
 

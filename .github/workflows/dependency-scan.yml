@@ -1,0 +1,95 @@
+name: Dependency Security Scan
+
+# Workflow reutilizable: vulnerabilidades en las dependencias del repo que lo llama.
+# - npm audit: bloquea por las dependencias de runtime con severidad high o superior.
+#   El audit completo, con las de desarrollo, solo informa.
+# - OSV-Scanner: complementario. Sube el SARIF a Security > Code Scanning y no bloquea.
+# Los disparadores los pone cada repo. Cómo se usa: README.md, «Escaneos de seguridad».
+on:
+  workflow_call:
+    inputs:
+      paquetes:
+        description: Carpetas con package-lock.json, separadas por espacios
+        type: string
+        default: backend frontend
+
+permissions:
+  contents: read
+
+jobs:
+  # Un solo job para todos los paquetes: GitHub factura cada job al minuto completo.
+  # No necesita `npm ci`: npm audit lee directamente el package-lock.json.
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Para resolver @otazu-dto/ui contra GitHub Packages.
+      packages: read
+    env:
+      PAQUETES: ${{ inputs.paquetes }}
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # Se auditan todos los paquetes aunque falle el primero.
+      - name: npm audit runtime (bloquea, high o superior)
+        run: |
+          fallo=0
+          for paquete in $PAQUETES; do
+            echo "::group::$paquete"
+            (cd "$paquete" && npm audit --omit=dev --audit-level=high) || fallo=1
+            echo "::endgroup::"
+          done
+          exit "$fallo"
+
+      - name: npm audit completo (informativo, incluye desarrollo)
+        if: always()
+        run: |
+          for paquete in $PAQUETES; do
+            echo "::group::$paquete"
+            (cd "$paquete" && npm audit --audit-level=high) || true
+            echo "::endgroup::"
+          done
+
+  osv-scan:
+    name: OSV-Scanner (SARIF)
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Para subir el SARIF a Security > Code Scanning.
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
+        continue-on-error: true
+        with:
+          scan-args: |
+            --recursive
+            --format=sarif
+            --output-file=osv-results.sarif
+            ./
+
+      - name: Upload SARIF to Code Scanning
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: osv-results.sarif
