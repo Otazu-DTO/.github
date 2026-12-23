@@ -14,18 +14,17 @@ on:
         description: Rama de desarrollo
         type: string
         default: develop
-    secrets:
-      BACKMERGE_APP_CLIENT_ID:
+      client-id:
         description: Client ID de la GitHub App
-        required: true
-      BACKMERGE_APP_PRIVATE_KEY:
-        description: Clave privada de la GitHub App
+        type: string
         required: true
 
-# El GITHUB_TOKEN solo lee. Para publicar se usa el de la App: las PR creadas con
-# el GITHUB_TOKEN no lanzan el CI.
+# El GITHUB_TOKEN solo lee. Para publicar se usa el de la App: el CI de las PR
+# creadas con el GITHUB_TOKEN no arranca hasta que alguien lo aprueba.
 permissions:
   contents: read
+  # Para identificarse como la App por OIDC, sin guardar una clave privada.
+  id-token: write
 
 concurrency:
   group: backmerge-${{ github.repository }}
@@ -44,8 +43,7 @@ jobs:
         id: app
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.BACKMERGE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BACKMERGE_APP_PRIVATE_KEY }}
+          client-id: ${{ inputs.client-id }}
           permission-contents: write
           permission-pull-requests: write
           # Un hotfix puede traer cambios en .github/workflows.
@@ -63,7 +61,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Otazu-DTO/.github
-          ref: main
+          # La misma versión que este workflow, no la última de main.
+          ref: ${{ job.workflow_sha }}
           path: herramientas
           persist-credentials: false
 
