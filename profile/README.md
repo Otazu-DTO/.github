@@ -1,7 +1,7 @@
 # OTAZU
 
-Repositorios del equipo de tecnología de OTAZU: plataforma digital, datos y
-seguridad.
+Repositorios del equipo de tecnología de OTAZU. Desarrollamos y mantenemos las
+webs, las aplicaciones internas, los datos y la seguridad de la compañía.
 
 Trabajamos con un marco propio de desarrollo seguro: ramas protegidas,
 revisión de código obligatoria, escaneo de dependencias y secretos en el
