@@ -36,14 +36,31 @@ Para usarlo, un job más en el workflow de despliegue, detrás del que publica l
 ```yaml
   backmerge:
     needs: release
-    uses: Otazu-DTO/.github/.github/workflows/backmerge.yml@main
-    secrets:
-      BACKMERGE_APP_CLIENT_ID: ${{ secrets.BACKMERGE_APP_CLIENT_ID }}
-      BACKMERGE_APP_PRIVATE_KEY: ${{ secrets.BACKMERGE_APP_PRIVATE_KEY }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: Otazu-DTO/.github/.github/workflows/backmerge.yml@vX.Y.Z # última versión
+    with:
+      client-id: ${{ vars.BACKMERGE_APP_CLIENT_ID }}
 ```
 
-Necesita una GitHub App instalada en el repo, con escritura en *Contents*, *Pull
-requests* y *Workflows*.
+### La GitHub App
+
+El workflow actúa como una GitHub App y se identifica por OIDC: no hay ninguna clave
+privada que guardar. La App debe ser **privada**, propiedad de `Otazu-DTO`, sin webhook y
+con escritura en *Contents*, *Pull requests* y *Workflows*. No se añade al bypass de los
+rulesets.
+
+Para dar de alta un repo:
+
+1. Instalar la App en ese repo.
+2. Darle acceso a la variable de organización `BACKMERGE_APP_CLIENT_ID`.
+3. En la App, *Credentials* → *Workload federation* → *New policy*: el repo, el workflow
+   que contiene el job (por ejemplo `.github/workflows/deploy.yml`), la rama `main` y solo
+   el evento `push`.
+
+Cada política vale para un workflow de un repo, y una App admite 10. Los repos de otras
+organizaciones no pueden usarla. OIDC para GitHub Apps está en *public preview*.
 
 ## Escaneos de seguridad
 
